@@ -1,7 +1,6 @@
 import { prisma } from "../config/database";
 import { addMinutes, addHours } from "date-fns";
 import { nextOccurrenceStartingIn, EventExceptionLike } from "../utils/recurrence";
-import { computeGoalRisk } from "./goalsService";
 import { getBudgetSummary } from "./budgetService";
 import { buildPagination } from "../utils/pagination";
 import { ForbiddenError, NotFoundError } from "../utils/errorHandler";
@@ -26,7 +25,7 @@ function formatEuros(amount: number): string {
 
 // Bucket "día natural" (UTC) usado para desduplicar avisos que, a diferencia de un recordatorio
 // de evento, no tienen una ocurrencia concreta a la que enganchar `occurrenceAt` — ver
-// createGoalRiskAlerts. Mismo criterio que streakService/habitsService para "el mismo día".
+// createTaskDueReminders. Mismo criterio que streakService/habitsService para "el mismo día".
 function startOfUtcDay(date: Date): Date {
   const copy = new Date(date);
   copy.setUTCHours(0, 0, 0, 0);
@@ -198,54 +197,9 @@ export async function createEventReminders(now: Date = new Date()): Promise<numb
 }
 
 /**
- * Revisa todas las metas incompletas de todos los usuarios y crea una notificación
- * "goal_at_risk" para las que `computeGoalRisk` marca como en riesgo — como mucho UNA por
- * meta y día natural (UTC), sin importar si la de hoy ya se leyó o no.
- *
- * Antes desduplicaba solo por "sin leer": en cuanto el usuario la marcaba como leída (o
- * simplemente abría el panel de notificaciones, que las marca leídas), el siguiente tick del
- * cron (cada 5 min, ver notificationScheduler) volvía a crear otra si la meta seguía en
- * riesgo — y como "en riesgo" es un estado que normalmente no cambia de un tick a otro (el
- * ritmo de una meta semanal/mensual no varía en 5 minutos), el usuario podía recibir una
- * alerta nueva cada 5 minutos sin parar mientras no progresara en la meta. Al desduplicar por
- * día (occurrenceAt = inicio del día en vez de "sin leer"), la misma meta como mucho avisa una
- * vez al día — vuelve a avisar al día siguiente si sigue en riesgo, léase o no la de hoy.
- */
-export async function createGoalRiskAlerts(now: Date = new Date()): Promise<number> {
-  const incompleteGoals = await prisma.goal.findMany({ where: { completed: false } });
-  const atRiskGoals = incompleteGoals.filter((g) => computeGoalRisk(g, now).atRisk);
-
-  if (atRiskGoals.length === 0) return 0;
-
-  const today = startOfUtcDay(now);
-  const alertedToday = await prisma.notification.findMany({
-    where: { type: "goal_at_risk", relatedId: { in: atRiskGoals.map((g) => g.id) }, occurrenceAt: today },
-    select: { relatedId: true },
-  });
-  const alreadyAlertedToday = new Set(alertedToday.map((n) => n.relatedId));
-
-  const toCreate = atRiskGoals.filter((g) => !alreadyAlertedToday.has(g.id));
-  if (toCreate.length === 0) return 0;
-
-  await prisma.notification.createMany({
-    data: toCreate.map((g) => ({
-      userId: g.userId,
-      type: "goal_at_risk",
-      title: "Meta en riesgo",
-      message: `"${g.title}" va por detrás del ritmo necesario para completarse a tiempo.`,
-      relatedId: g.id,
-      occurrenceAt: today,
-    })),
-  });
-
-  logger.info(`createGoalRiskAlerts: ${toCreate.length} alerta(s) creada(s)`);
-  return toCreate.length;
-}
-
-/**
  * Revisa las tareas del Planificador (todos los usuarios) con `dueDate` fijada, no marcadas
  * "done", cuya fecha límite ya pasó o está a menos de `TASK_DUE_WINDOW_HOURS` — y crea una
- * notificación "task_due" para cada una. Igual que `createGoalRiskAlerts`, como mucho UNA por
+ * notificación "task_due" para cada una. Como mucho UNA por
  * tarea y día natural (UTC), sin importar si la de hoy ya se leyó o no.
  *
  * Antes desduplicaba solo por "sin leer": en cuanto el usuario la leía (o abría el panel de

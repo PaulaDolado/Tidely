@@ -57,6 +57,72 @@ describe("Goals Endpoints", () => {
     });
   });
 
+  describe("Lista del año", () => {
+    const annual = (title: string, year: number) => ({
+      title,
+      period: "annual",
+      targetValue: 1,
+      autoRenew: false,
+      periodStart: `${year}-01-01T12:00:00.000Z`,
+      periodEnd: `${year}-12-31T12:00:00.000Z`,
+    });
+
+    it("marca y desmarca un objetivo y guarda sus subobjetivos", async () => {
+      const created = await request(app).post("/goals").set(authed()).send(annual("Aprender piano", 2026));
+      expect(created.body.subgoals).toEqual([]);
+
+      const subgoals = [
+        { id: "a", title: "Comprar teclado", completed: true },
+        { id: "b", title: "Tocar una canción", completed: false },
+      ];
+      const updated = await request(app).put(`/goals/${created.body.id}`).set(authed()).send({ subgoals, completed: true });
+      expect(updated.status).toBe(200);
+      expect(updated.body).toMatchObject({ subgoals, completed: true });
+
+      const undone = await request(app).put(`/goals/${created.body.id}`).set(authed()).send({ completed: false });
+      expect(undone.body).toMatchObject({ subgoals, completed: false });
+    });
+
+    it("filtra por año, con hechos y pendientes, en el orden en que se crearon", async () => {
+      await request(app).post("/goals").set(authed()).send({ ...annual("Primero", 2026), completed: true });
+      await request(app).post("/goals").set(authed()).send(annual("Segundo", 2026));
+      await request(app).post("/goals").set(authed()).send(annual("Otro año", 2027));
+      // Fin de 2026 guardado en hora local de América: en UTC ya es 1 de enero.
+      await request(app)
+        .post("/goals")
+        .set(authed())
+        .send({ ...annual("Hora local", 2026), periodEnd: "2027-01-01T04:59:59.999Z" });
+
+      const response = await request(app).get("/goals?status=all&year=2026").set(authed());
+      expect(response.body.goals.map((g: { title: string }) => g.title)).toEqual(["Primero", "Segundo", "Hora local"]);
+    });
+
+    it("de los semanales antiguos solo muestra el vigente, no las copias vencidas", async () => {
+      const weekly = { title: "Leer", period: "weekly", targetValue: 5 };
+      const old = await request(app)
+        .post("/goals")
+        .set(authed())
+        .send({ ...weekly, periodStart: "2026-09-01T00:00:00.000Z", periodEnd: "2026-09-06T00:00:00.000Z" });
+      await prisma.goal.update({ where: { id: old.body.id }, data: { expired: true } });
+      const current = await request(app)
+        .post("/goals")
+        .set(authed())
+        .send({ ...weekly, periodStart: "2026-12-28T00:00:00.000Z", periodEnd: "2027-01-03T00:00:00.000Z" });
+
+      const response = await request(app).get("/goals?status=all&year=2026").set(authed());
+      expect(response.body.goals.map((g: { id: number }) => g.id)).toEqual([current.body.id]);
+    });
+
+    it("rechaza un subobjetivo sin título", async () => {
+      const created = await request(app).post("/goals").set(authed()).send(annual("Viajar", 2026));
+      const response = await request(app)
+        .put(`/goals/${created.body.id}`)
+        .set(authed())
+        .send({ subgoals: [{ id: "a", title: "  ", completed: false }] });
+      expect(response.status).toBe(400);
+    });
+  });
+
   describe("POST /goals/:id/progress", () => {
     it("debería acumular progreso y completar la meta al alcanzar el objetivo", async () => {
       const created = await request(app).post("/goals").set(authed()).send({

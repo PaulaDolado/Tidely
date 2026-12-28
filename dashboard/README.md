@@ -10,7 +10,7 @@ Dashboard en React + TypeScript + Vite que consume la [Tidely API](../README.md)
 - **Finanzas**: balance del mes, movimientos (alta/baja), metas de ahorro como grid de casillas (progreso calculado por la API, no guardado)
 - **Proyectos**: cuaderno con tarjetas por proyecto, tareas como notas marcables, ciclo de estado
 - **Páginas personalizadas** ("+ Nueva página"): crea todas las que quieras a partir de un modelo — nota en blanco, kanban, checklist, **planificación de viajes** (viajes con fechas, presupuesto e itinerario, más lugares guardados con favoritos y foto) y **galería** (collage de fotos y notas en columnas estilo pared de marcos, foto subida como data URL, diálogo ampliable a pantalla completa para escribir)
-- Widget de notificaciones (recordatorios de eventos, alertas de metas en riesgo) y "próximo evento" en la barra lateral
+- Widget de notificaciones (recordatorios de eventos, tareas, presupuesto) y "próximo evento" en la barra lateral
 
 ## Setup
 
@@ -43,7 +43,7 @@ El repo de referencia es un prototipo **cliente-only**: sin backend, sin auth, t
 - **"Ahorro por casillas" → clic real, no un contador manual**: el original guarda `filled` como un número suelto en el store local. Aquí cada clic en una casilla llama `POST /finance/savings-goals/:id/contribute`, que crea una `Transaction` real (`income` si asignas, `expense` si retiras/corriges) en la categoría de la meta — el `currentAmount` sigue calculándose solo, sumando esas transacciones (ver [DATABASE.md](../DATABASE.md)). Al crear la meta defines `stepAmount` (cuánto vale cada casilla, ej. 100€); el nº de casillas es `targetAmount / stepAmount`. El comportamiento de clic es "rellenar hasta aquí" (estilo rating de estrellas): clicar la última casilla rellenada la vacía, para poder corregir un clic de más.
 - **Metas de ahorro en su propia sección**: al poder haber varias metas a la vez, viven en un sub-apartado a todo lo ancho dentro de Finanzas (grid responsive), no apretadas en la barra lateral — la barra lateral se quedó solo con el resumen del mes (un único bloque, no una lista que crece).
 - **Hobbies → Galería**: la página de Hobbies (tracking de sesiones/minutos por hobby, sin equivalente real en el repo original — estaba en el nav pero sin archivo de ruta) se sustituyó por completo por **Galería**: un collage de fotos y notas en columnas al estilo "pared de marcos", sin ningún tracking de tiempo. Empezó como su propia página fija con modelo propio (`GalleryItem`) y terminó como una plantilla más de "página personalizada" (`CustomPage.template = "galeria"`, junto a nota/kanban/etc.) — sus entradas viven en `CustomPage.content` (JSON), igual que las tarjetas del kanban, así que puedes crear tantas galerías como quieras. Ninguno de los dos (Hobbies ni Galería) tiene relación con el repo de referencia — se construyó desde cero siguiendo el mismo lenguaje visual.
-- **Se añadió** una página de **Metas** (nuestro módulo `Goal`: objetivos semanales/mensuales con racha, riesgo y auto-renovación) que no tiene equivalente en el diseño original — sin ella, el dashboard perdía un módulo entero que la API ya expone.
+- **Se añadió** una página de **Metas** (nuestro módulo `Goal`: lista de objetivos del año, con subobjetivos, que se van marcando) que no tiene equivalente en el diseño original — sin ella, el dashboard perdía un módulo entero que la API ya expone.
 - **Se añadió auth** (login/registro/perfil) y un **widget de notificaciones**, ninguno de los dos presentes en el original (que no tiene backend).
 
 ## Decisiones de diseño (generales)

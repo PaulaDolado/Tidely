@@ -27,6 +27,10 @@ router.use(authMiddleware);
  *       - in: query
  *         name: status
  *         schema: { type: string, enum: [active, completed, expired, all], default: active }
+ *       - in: query
+ *         name: year
+ *         schema: { type: integer }
+ *         description: Solo los objetivos de ese año
  *     responses:
  *       200: { description: Lista de metas }
  *   post:

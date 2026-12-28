@@ -1,4 +1,5 @@
 import { Goal } from "../types";
+import { goalPercent } from "../utils/goals";
 
 // Colores que se leen bien sobre la tarjeta bg-solid-card (sage, o el azul apagado propio de
 // "Oscuro"/"Sistema" oscuro — ver --solid-card en styles.css) del progreso de objetivos —
@@ -14,10 +15,6 @@ const RADIUS = 40;
 const STROKE = 13;
 const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
 
-function percentOf(goal: Goal): number {
-  return goal.targetValue > 0 ? Math.min(100, Math.round((goal.currentValue / goal.targetValue) * 100)) : 0;
-}
-
 /**
  * Donut de progreso de objetivos: en vez de una barra por objetivo, cada uno ocupa un espacio
  * (arco) fijo a partes iguales del anillo — el color identifica de qué objetivo se trata (ver
@@ -27,7 +24,8 @@ export function GoalsDonutChart({ goals, overallPercent }: { goals: Goal[]; over
   const n = goals.length;
   if (n === 0) return null;
 
-  const gapDeg = n > 1 ? 6 : 0;
+  // Con muchos objetivos el hueco encoge: 6° fijos se comerían los arcos.
+  const gapDeg = n > 1 ? Math.min(6, 120 / n) : 0;
   const segDeg = 360 / n - gapDeg;
 
   return (
@@ -36,7 +34,7 @@ export function GoalsDonutChart({ goals, overallPercent }: { goals: Goal[]; over
         {/* rotamos -90° para que el primer arco empiece arriba (12h) en vez de a la derecha (3h) */}
         <g transform={`rotate(-90 ${CENTER} ${CENTER})`}>
           {goals.map((goal, i) => {
-            const percent = percentOf(goal);
+            const percent = goalPercent(goal);
             const startDeg = i * (360 / n);
             const trackLen = (CIRCUMFERENCE * segDeg) / 360;
             const fillLen = trackLen * (percent / 100);

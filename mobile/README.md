@@ -34,9 +34,9 @@ abajo por qué planas y no anidadas como en el menú de escritorio de la web:
   a diferencia de Agenda). CRUD completo de horarios (crear/renombrar/reordenar/borrar) y de sus
   franjas (añadir/editar celda/reordenar/borrar).
 - **Objetivos** (`src/screens/ObjetivosScreen.tsx`): puerto directo de
-  `dashboard/src/pages/MetasPage.tsx` — objetivos semanales/mensuales con progreso acumulable y
-  bonificación por completar. Pestañas Activos/Completados/Vencidos/Todos, panel de progreso con
-  el mismo cálculo de "ritmo" (verde/ámbar) que la web, crear objetivo, registrar progreso, borrar.
+  `dashboard/src/pages/MetasPage.tsx` — lista de objetivos del año, con contador de hechos y selector
+  de año. Cada objetivo se marca como hecho y puede llevar subobjetivos, también marcables. Offline
+  (SQLite + sync), y sin notificaciones.
 - **Finanzas** (`src/screens/FinanzasScreen.tsx`): puerto de `dashboard/src/pages/FinanzasPage.tsx`
   — tarjetas de resumen del mes (Ingresos/Gastos/Balance/Ahorro/Inversión), gráfico de barras de
   tendencia de los últimos 6 meses, panel sólido "Resumen del mes", panel sólido "Top categorías

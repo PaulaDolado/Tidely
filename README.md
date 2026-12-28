@@ -50,7 +50,7 @@ API REST de organización personal integral: **Agenda · Metas · Finanzas · Pr
 - Prisma ORM + PostgreSQL
 - JWT (access + refresh) + bcrypt
 - Joi (validación)
-- `node-cron` (notificaciones + expiración de metas, en proceso)
+- `node-cron` (notificaciones, en proceso)
 - Jest + Supertest (testing)
 - Swagger (OpenAPI)
 - Docker + docker-compose

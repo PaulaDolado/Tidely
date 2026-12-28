@@ -59,6 +59,8 @@ export interface DemoGoal {
   periodEnd: string;
   expired: boolean;
   autoRenew: boolean;
+  // Opcional: los snapshots anteriores a los subobjetivos no lo llevan.
+  subgoals?: { id: string; title: string; completed: boolean }[];
 }
 
 export interface DemoGoalProgress {

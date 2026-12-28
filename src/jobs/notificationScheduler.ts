@@ -1,5 +1,5 @@
 import cron, { ScheduledTask } from "node-cron";
-import { createBudgetAlerts, createEventReminders, createGoalRiskAlerts, createTaskDueReminders } from "../services/notificationService";
+import { createBudgetAlerts, createEventReminders, createTaskDueReminders } from "../services/notificationService";
 import { logger } from "../utils/logger";
 
 const CRON_EXPRESSION = "*/5 * * * *"; // cada 5 minutos
@@ -9,12 +9,6 @@ async function runChecks(): Promise<void> {
     await createEventReminders();
   } catch (error) {
     logger.error("notificationScheduler: fallo en createEventReminders", { error });
-  }
-
-  try {
-    await createGoalRiskAlerts();
-  } catch (error) {
-    logger.error("notificationScheduler: fallo en createGoalRiskAlerts", { error });
   }
 
   try {
@@ -31,7 +25,7 @@ async function runChecks(): Promise<void> {
 }
 
 /**
- * Arranca el cron de notificaciones (recordatorios de eventos, alertas de metas en riesgo,
+ * Arranca el cron de notificaciones (recordatorios de eventos,
  * avisos de tareas del Planificador próximas a vencer o vencidas y de categorías del presupuesto
  * que se pasan de su máximo).
  * Se llama solo desde `src/index.ts` (el entry point real), nunca desde `app.ts` — así los

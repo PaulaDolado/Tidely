@@ -13,7 +13,7 @@ router.use(authMiddleware);
  * /notifications:
  *   get:
  *     tags: [Notifications]
- *     summary: Lista notificaciones del usuario (recordatorios de eventos, alertas de metas en riesgo)
+ *     summary: Lista notificaciones del usuario (recordatorios de eventos, tareas, presupuesto, invitaciones)
  *     security: [{ bearerAuth: [] }]
  *     parameters:
  *       - in: query

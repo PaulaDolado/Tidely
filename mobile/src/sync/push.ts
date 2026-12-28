@@ -66,6 +66,7 @@ import {
   clearSavingsGoalPendingOp,
   deleteSavingsGoalRow,
 } from "../db/savingsGoalsRepo";
+import { parseJsonArray } from "../utils/json";
 import { listUnsyncedGoals, listGoalsPendingUpdate, listGoalsPendingDelete, markGoalSynced, clearGoalPendingOp, deleteGoalRow } from "../db/goalsRepo";
 import {
   listUnsyncedProgressReadyToPush,
@@ -546,6 +547,8 @@ export async function pushToServer(allowFollowUp = true): Promise<number> {
         periodStart: g.periodStart,
         periodEnd: g.periodEnd,
         autoRenew: g.autoRenew === 1,
+        completed: g.completed === 1,
+        subgoals: parseJsonArray(g.subgoals),
       })),
       update: updatedGoals.map((g) => ({
         id: Number(g.id),
@@ -557,6 +560,8 @@ export async function pushToServer(allowFollowUp = true): Promise<number> {
         periodStart: g.periodStart,
         periodEnd: g.periodEnd,
         autoRenew: g.autoRenew === 1,
+        completed: g.completed === 1,
+        subgoals: parseJsonArray(g.subgoals),
       })),
     },
     // A diferencia de HabitLog, GoalProgress SÍ se edita/borra offline (ver
@@ -698,7 +703,7 @@ export async function pushToServer(allowFollowUp = true): Promise<number> {
   await Promise.all(updatedNotes.filter(applied("notes", "update")).map((n) => clearNotePendingOp(n.id)));
   await Promise.all(updatedTransactions.filter(applied("transactions", "update")).map((t) => clearTransactionPendingOp(t.id)));
   await Promise.all(updatedSavingsGoals.filter(applied("savingsGoals", "update")).map((g) => clearSavingsGoalPendingOp(g.id)));
-  await Promise.all(updatedGoals.filter(applied("goals", "update")).map((g) => clearGoalPendingOp(g.id)));
+  await Promise.all(updatedGoals.filter(applied("goals", "update")).map((g) => clearGoalPendingOp(g.id, g.updatedAt)));
   await Promise.all(updatedProgress.filter(applied("goalProgress", "update")).map((p) => clearProgressPendingOp(p.id)));
   await Promise.all(updatedProjects.filter(applied("projects", "update")).map((p) => clearProjectPendingOp(p.id)));
   await Promise.all(updatedProjectTasks.filter(applied("projectTasks", "update")).map((t) => clearProjectTaskPendingOp(t.id)));
@@ -717,7 +722,9 @@ export async function pushToServer(allowFollowUp = true): Promise<number> {
     else if (mapping.entityType === "subtask") await markSubtaskSynced(mapping.localId, mapping.id);
     else if (mapping.entityType === "transaction") await markTransactionSynced(mapping.localId, mapping.id);
     else if (mapping.entityType === "savingsGoal") await markSavingsGoalSynced(mapping.localId, mapping.id);
-    else if (mapping.entityType === "goal") await markGoalSynced(mapping.localId, mapping.id);
+    else if (mapping.entityType === "goal") {
+      await markGoalSynced(mapping.localId, mapping.id, newGoals.find((g) => g.id === mapping.localId)?.updatedAt);
+    }
     else if (mapping.entityType === "goalProgress") await markProgressSynced(mapping.localId, mapping.id);
     else if (mapping.entityType === "project") await markProjectSynced(mapping.localId, mapping.id);
     else if (mapping.entityType === "projectTask") await markProjectTaskSynced(mapping.localId, mapping.id);

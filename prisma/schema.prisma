@@ -287,13 +287,12 @@ model Goal {
   updatedAt    DateTime @updatedAt
   periodStart  DateTime
   periodEnd    DateTime
-  // Se pone a true cuando pasa `periodEnd` sin completarse (la archiva el scheduler de
-  // src/jobs/goalExpiryScheduler.ts). Distinto de `completed`: una meta puede expirar sin
-  // completarse, o completarse antes de expirar.
+  // Subobjetivos marcables: [{ id, title, completed }]. JSON y no tabla propia porque siempre se
+  // leen y guardan junto con su objetivo (también en el sync offline del móvil).
+  subgoals     Json     @default("[]")
+  // Heredados de cuando los objetivos vencían y se renovaban solos: ya nada los cambia, pero
+  // `expired` sigue distinguiendo las copias antiguas archivadas (ver goalsService.listGoals).
   expired      Boolean  @default(false)
-  // Si es true (default), al expirar se crea automáticamente la meta del siguiente periodo
-  // con los mismos datos (título, targetValue, etc.) y progreso en cero — así no hay que
-  // recrear a mano "ejercicio 5 días" cada semana.
   autoRenew    Boolean  @default(true)
 
   user     User           @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -581,8 +580,7 @@ model Notification {
   // así que esto es lo que distingue un recordatorio de "el lunes" de uno de "el martes siguiente").
   // Para "goal_at_risk": no hay una "ocurrencia" real, así que se usa como bucket de "día
   // natural" (inicio del día en UTC) — como mucho una alerta por meta y día, se lea o no la de
-  // hoy (ver notificationService.createGoalRiskAlerts, y por qué desduplicar solo por "sin leer"
-  // se sentía como spam).
+  // hoy — tipo antiguo: los objetivos ya no generan avisos, solo quedan los ya creados.
   occurrenceAt DateTime?
   // Solo relevante para type="event_reminder": con cuántos minutos de antelación se generó ESTE
   // aviso concreto (ver Event.reminderMinutesBefore). Un evento puede tener varios avisos
