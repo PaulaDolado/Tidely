@@ -71,6 +71,8 @@ export function MetasAhorroPage({ initialType = "all" }: { initialType?: FilterT
     reloadSurplus();
   };
 
+  const showSurplus = !!surplusData && surplusData.availableSurplus > 0;
+
   return (
     <>
       <PageHeader
@@ -83,9 +85,11 @@ export function MetasAhorroPage({ initialType = "all" }: { initialType?: FilterT
         }
       />
 
-      {surplusData && surplusData.availableSurplus > 0 && <AvailableSurplusCard surplus={surplusData} />}
-
-      <SavingsProgressOverviewPanel goals={allData?.savingsGoals ?? []} />
+      {/* Sobrante 1/3 y progreso 2/3, a la misma altura; sin sobrante, el progreso ocupa toda la fila. */}
+      <div className={`mb-8 grid gap-4 ${showSurplus ? "lg:grid-cols-3" : ""}`}>
+        {showSurplus && <AvailableSurplusCard surplus={surplusData} />}
+        <SavingsProgressOverviewPanel goals={allData?.savingsGoals ?? []} className={showSurplus ? "lg:col-span-2" : ""} />
+      </div>
 
       {open && (
         <NewSavingsGoalForm
@@ -135,58 +139,50 @@ export function MetasAhorroPage({ initialType = "all" }: { initialType?: FilterT
 // libre de meses anteriores, no tiene sentido ocupar espacio con un "0 €" que no aporta nada.
 function AvailableSurplusCard({ surplus }: { surplus: AvailableSurplus }) {
   return (
-    <section className="mb-8 rounded-3xl border border-primary/30 bg-primary/5 p-6 shadow-[var(--shadow-soft)]">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h2 className="text-xs font-medium uppercase tracking-widest text-muted-foreground">Sobrante disponible</h2>
-          <p className="mt-1 font-serif text-3xl text-primary">{eur(surplus.availableSurplus)}</p>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Ingresos de meses anteriores que quedaron libres tras sus propios gastos y que todavía no has asignado a
-            ninguna meta — asígnalos abajo tocando las casillas de la meta que quieras reforzar.
-          </p>
-        </div>
-        {surplus.committedToGoals > 0 && (
-          <p className="shrink-0 text-xs text-muted-foreground">
-            (de un total acumulado de {eur(surplus.totalBalance)}; {eur(surplus.committedToGoals)} ya están en tus
-            metas)
-          </p>
-        )}
-      </div>
+    <section className="rounded-3xl border border-primary/30 bg-primary/5 p-5 shadow-[var(--shadow-soft)]">
+      <h2 className="text-xs font-medium uppercase tracking-widest text-muted-foreground">Sobrante disponible</h2>
+      <p className="mt-1 font-serif text-3xl text-primary">{eur(surplus.availableSurplus)}</p>
+      <p className="mt-1 text-xs text-muted-foreground">
+        Lo que quedó libre de meses anteriores. Asígnalo tocando las casillas de una meta.
+      </p>
+      {surplus.committedToGoals > 0 && (
+        <p className="mt-1 text-xs text-muted-foreground">
+          Total acumulado: {eur(surplus.totalBalance)}; {eur(surplus.committedToGoals)} ya en tus metas.
+        </p>
+      )}
     </section>
   );
 }
 
-function SavingsProgressOverviewPanel({ goals }: { goals: SavingsGoal[] }) {
+function SavingsProgressOverviewPanel({ goals, className = "" }: { goals: SavingsGoal[]; className?: string }) {
   return (
-    <section className="mb-8 rounded-3xl border border-border bg-card p-6 shadow-[var(--shadow-soft)]">
-      <h2 className="mb-4 text-xs font-medium uppercase tracking-widest text-muted-foreground">
+    <section className={`min-w-0 rounded-3xl border border-border bg-card p-5 shadow-[var(--shadow-soft)] ${className}`}>
+      <h2 className="mb-3 text-xs font-medium uppercase tracking-widest text-muted-foreground">
         Progreso de tus metas de ahorro e inversión
       </h2>
 
       {goals.length === 0 ? (
         <p className="text-sm text-muted-foreground">Todavía no tienes metas de ahorro ni de inversión.</p>
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
           {goals.map((goal) => {
             const percent = goal.progressPercent;
-            const status = paceStatus(goal);
-            const barColor = status === "green" ? "bg-positive" : "bg-warning";
-            const textColor = status === "green" ? "text-positive" : "text-warning";
+            const behind = paceStatus(goal) === "yellow";
+            const textColor = behind ? "text-warning" : "text-positive";
 
             return (
-              <div key={goal.id} className="rounded-2xl border border-border bg-background p-4">
-                <div className="mb-2 flex items-center justify-between gap-2">
-                  <span className="truncate text-sm font-medium">
+              <div key={goal.id} className="min-w-0">
+                <div className="mb-1 flex items-baseline gap-2 text-sm">
+                  <span className="min-w-0 flex-1 truncate" title={`${SAVINGS_GOAL_TYPE_LABELS[goal.type]} · ${goal.name}`}>
                     {SAVINGS_GOAL_TYPE_LABELS[goal.type]} · {goal.name}
                   </span>
-                  <span className={`shrink-0 font-serif text-lg ${textColor}`}>{percent}%</span>
+                  {/* Solo se avisa si va por detrás: ir al ritmo es lo normal y ya lo dice el verde. */}
+                  {behind && <span className={`shrink-0 text-[11px] ${textColor}`}>Por detrás</span>}
+                  <span className={`shrink-0 font-medium ${textColor}`}>{percent}%</span>
                 </div>
-                <div className="h-2.5 overflow-hidden rounded-full bg-muted">
-                  <div className={`h-full transition-all ${barColor}`} style={{ width: `${percent}%` }} />
+                <div className="h-1.5 overflow-hidden rounded-full bg-muted">
+                  <div className={`h-full transition-all ${behind ? "bg-warning" : "bg-positive"}`} style={{ width: `${percent}%` }} />
                 </div>
-                <p className={`mt-1.5 text-[11px] font-medium ${textColor}`}>
-                  {status === "green" ? "Al ritmo previsto" : "Por detrás del ritmo"}
-                </p>
               </div>
             );
           })}
