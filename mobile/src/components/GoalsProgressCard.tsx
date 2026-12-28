@@ -3,7 +3,8 @@ import { View } from "react-native";
 import { Text } from "./AppText";
 import Svg, { G, Circle } from "react-native-svg";
 import { useFocusEffect } from "@react-navigation/native";
-import { listGoals, Goal } from "../api/goals";
+import { listGoalsOfYear, Goal } from "../api/goals";
+import { goalPercent } from "../utils/goals";
 import { colors, fonts, radius, themedStyles, themed } from "../theme";
 
 // Colores que se leen bien sobre la tarjeta bg-solid-card (sage, o el azul apagado propio de
@@ -20,9 +21,8 @@ const RADIUS = 40;
 const STROKE = 13;
 const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
 
-function percentOf(goal: Goal): number {
-  return goal.targetValue > 0 ? Math.min(100, Math.round((goal.currentValue / goal.targetValue) * 100)) : 0;
-}
+// Cuántos objetivos caben en la leyenda sin que la tarjeta crezca con la lista del año.
+const LEGEND_MAX = 6;
 
 /** Puerto de dashboard/src/components/GoalsDonutChart.tsx: cada objetivo ocupa un arco fijo a
  * partes iguales del anillo — el color identifica de qué objetivo se trata (ver leyenda al lado)
@@ -31,7 +31,8 @@ function GoalsDonutChart({ goals, overallPercent }: { goals: Goal[]; overallPerc
   const n = goals.length;
   if (n === 0) return null;
 
-  const gapDeg = n > 1 ? 6 : 0;
+  // Con muchos objetivos el hueco encoge: 6° fijos se comerían los arcos.
+  const gapDeg = n > 1 ? Math.min(6, 120 / n) : 0;
   const segDeg = 360 / n - gapDeg;
 
   return (
@@ -40,7 +41,7 @@ function GoalsDonutChart({ goals, overallPercent }: { goals: Goal[]; overallPerc
         {/* rotamos -90° para que el primer arco empiece arriba (12h) en vez de a la derecha (3h) */}
         <G rotation={-90} originX={CENTER} originY={CENTER}>
           {goals.map((goal, i) => {
-            const percent = percentOf(goal);
+            const percent = goalPercent(goal);
             const startDeg = i * (360 / n);
             const trackLen = (CIRCUMFERENCE * segDeg) / 360;
             const fillLen = trackLen * (percent / 100);
@@ -88,22 +89,19 @@ function GoalsDonutChart({ goals, overallPercent }: { goals: Goal[]; overallPerc
 }
 
 /** Puerto de la función GoalsProgressCard definida dentro de dashboard/src/pages/AgendaPage.tsx.
- * A diferencia de Hábitos/Notas, Objetivos NO pasa por SQLite (ver api/goals.ts: no forma parte
- * del contrato de sync offline), así que este componente hace su propia llamada REST y necesita
- * conexión, igual que MetasPage/ObjetivosScreen.
+ * Hace su propia llamada REST (ver api/goals.ts), así que necesita conexión.
  *
  * useFocusEffect (no un useEffect de montaje único): Agenda y Objetivos son pestañas hermanas del
  * mismo Tab.Navigator (ver App.tsx), así que esta tarjeta se queda montada de fondo mientras el
- * usuario registra progreso en Objetivos — sin recargar al recuperar el foco, se quedaba con los
- * datos de la primera vez que se montó Agenda hasta reiniciar la app entera. Mismo patrón que ya
- * usa ObjetivosScreen.tsx para su propio listGoals. */
+ * usuario marca cosas en Objetivos — sin recargar al recuperar el foco, se quedaba con los
+ * datos de la primera vez que se montó Agenda hasta reiniciar la app entera. */
 export function GoalsProgressCard() {
   const [goals, setGoals] = useState<Goal[]>([]);
   const [loaded, setLoaded] = useState(false);
 
   useFocusEffect(
     useCallback(() => {
-      listGoals("active")
+      listGoalsOfYear(new Date().getFullYear())
         .then(setGoals)
         .catch(() => setGoals([]))
         .finally(() => setLoaded(true));
@@ -112,25 +110,26 @@ export function GoalsProgressCard() {
 
   if (!loaded) return null;
 
-  const overall = goals.length > 0 ? Math.round(goals.reduce((sum, g) => sum + percentOf(g), 0) / goals.length) : 0;
+  const overall = goals.length > 0 ? Math.round(goals.reduce((sum, g) => sum + goalPercent(g), 0) / goals.length) : 0;
 
   return (
     <View style={styles.card}>
       <Text style={styles.title}>Progreso de objetivos</Text>
       {goals.length === 0 ? (
-        <Text style={styles.emptyText}>No tienes objetivos activos.</Text>
+        <Text style={styles.emptyText}>No tienes objetivos para este año.</Text>
       ) : (
         <View style={styles.row}>
           <GoalsDonutChart goals={goals} overallPercent={overall} />
           <View style={styles.legend}>
-            {goals.map((goal, i) => (
+            {goals.slice(0, LEGEND_MAX).map((goal, i) => (
               <View key={goal.id} style={styles.legendRow}>
                 <View style={[styles.legendDot, { backgroundColor: GOALS_DONUT_PALETTE[i % GOALS_DONUT_PALETTE.length] }]} />
-                <Text style={styles.legendText} numberOfLines={1}>
+                <Text style={[styles.legendText, goal.completed && { textDecorationLine: "line-through" }]} numberOfLines={1}>
                   {goal.title}
                 </Text>
               </View>
             ))}
+            {goals.length > LEGEND_MAX && <Text style={styles.legendMore}>y {goals.length - LEGEND_MAX} más</Text>}
           </View>
         </View>
       )}
@@ -173,6 +172,7 @@ const styles = themedStyles(() => ({
     opacity: 0.6,
   },
   legend: { flex: 1, minWidth: 0, gap: 8 },
+  legendMore: { fontFamily: fonts.sans, fontSize: 12, color: colors.solidCardForeground, opacity: 0.6 },
   legendRow: { flexDirection: "row", alignItems: "center", gap: 6, minWidth: 0 },
   legendDot: { width: 8, height: 8, borderRadius: 4, flexShrink: 0 },
   legendText: { flex: 1, minWidth: 0, fontFamily: fonts.sans, fontSize: 12, color: colors.solidCardForeground, opacity: 0.8 },

@@ -1,7 +1,7 @@
 import request from "supertest";
 import { app } from "../../src/app";
 import { prisma } from "../../src/config/database";
-import { createBudgetAlerts, createEventReminders, createGoalRiskAlerts } from "../../src/services/notificationService";
+import { createBudgetAlerts, createEventReminders } from "../../src/services/notificationService";
 
 describe("Notifications Endpoints", () => {
   let token: string;
@@ -86,33 +86,6 @@ describe("Notifications Endpoints", () => {
       expect(secondRun).toBe(0);
       const response = await request(app).get("/notifications").set(authed());
       expect(response.body.notifications).toHaveLength(1);
-    });
-  });
-
-  describe("Alertas de metas en riesgo (vía createGoalRiskAlerts)", () => {
-    it("genera una alerta para una meta muy por detrás del ritmo esperado", async () => {
-      const periodStart = new Date();
-      periodStart.setDate(periodStart.getDate() - 15);
-      const periodEnd = new Date();
-      periodEnd.setDate(periodEnd.getDate() + 15);
-
-      await request(app)
-        .post("/goals")
-        .set(authed())
-        .send({
-          title: "Meta en riesgo",
-          period: "monthly",
-          targetValue: 30,
-          periodStart: periodStart.toISOString(),
-          periodEnd: periodEnd.toISOString(),
-        });
-      // currentValue queda en 0 (por defecto) — a mitad de periodo, eso es "en riesgo".
-
-      const created = await createGoalRiskAlerts();
-      expect(created).toBe(1);
-
-      const response = await request(app).get("/notifications").set(authed());
-      expect(response.body.notifications.some((n: { type: string }) => n.type === "goal_at_risk")).toBe(true);
     });
   });
 

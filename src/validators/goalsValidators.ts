@@ -3,12 +3,26 @@ import { paginationQuerySchema } from "./pagination";
 
 const PERIODS = ["weekly", "monthly", "annual"];
 
+// Subobjetivos: la lista entera viaja y se guarda con su objetivo (ver Goal.subgoals en schema.prisma).
+const subgoalsSchema = Joi.array()
+  .items(
+    Joi.object({
+      id: Joi.string().min(1).max(64).required(),
+      title: Joi.string().trim().min(1).max(200).required(),
+      completed: Joi.boolean().required(),
+    })
+  )
+  .unique("id")
+  .max(100);
+
 export const idParamSchema = Joi.object({
   id: Joi.number().integer().positive().required(),
 });
 
 export const listGoalsQuerySchema = Joi.object({
   status: Joi.string().valid("active", "completed", "expired", "all").default("active"),
+  // Objetivos de un año concreto (ver goalsService.goalsOfYear).
+  year: Joi.number().integer().min(1970).max(9999),
 }).concat(paginationQuerySchema);
 
 export const createGoalSchema = Joi.object({
@@ -23,8 +37,11 @@ export const createGoalSchema = Joi.object({
   periodEnd: Joi.date().iso().greater(Joi.ref("periodStart")).messages({
     "date.greater": "periodEnd debe ser posterior a periodStart",
   }),
-  // Si es true (default), al terminar el periodo se crea sola la meta del siguiente.
+  // Sin efecto: se sigue aceptando por las apps móviles ya instaladas.
   autoRenew: Joi.boolean().default(true),
+  // Un objetivo creado offline puede llegar ya marcado y con subobjetivos.
+  completed: Joi.boolean(),
+  subgoals: subgoalsSchema,
 }).options({ stripUnknown: true });
 
 export const updateGoalSchema = Joi.object({
@@ -35,6 +52,8 @@ export const updateGoalSchema = Joi.object({
   periodStart: Joi.date().iso(),
   periodEnd: Joi.date().iso(),
   autoRenew: Joi.boolean(),
+  completed: Joi.boolean(),
+  subgoals: subgoalsSchema,
 }).min(1);
 
 export const registerProgressSchema = Joi.object({

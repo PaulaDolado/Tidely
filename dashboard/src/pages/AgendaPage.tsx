@@ -5,6 +5,7 @@ import { useFetch } from "../hooks/useFetch";
 import { useReloadOnFocus } from "../hooks/useReloadOnFocus";
 import { Loading, ErrorMessage } from "../components/Feedback";
 import { GoalsDonutChart, GOALS_DONUT_PALETTE } from "../components/GoalsDonutChart";
+import { goalPercent } from "../utils/goals";
 import { HabitsTrackerCard } from "../components/HabitsTrackerCard";
 import { QuickNotesCard } from "../components/QuickNotesCard";
 import { RecentEntriesCard } from "../components/RecentEntriesCard";
@@ -198,7 +199,7 @@ export function AgendaPage({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusEventId, data?.events]);
 
-  const { data: goalsData } = useFetch(() => api.get<{ goals: Goal[] }>("/goals?status=active"), []);
+  const { data: goalsData } = useFetch(() => api.get<{ goals: Goal[] }>(`/goals?status=all&year=${new Date().getFullYear()}&limit=100`), []);
   const { data: habitsData, reload: reloadHabits } = useFetch(() => api.get<{ habits: Habit[] }>("/habits"), []);
   const { data: notesData, reload: reloadNotes } = useFetch(() => api.get<{ notes: Note[] }>("/notes"), []);
   const {
@@ -2169,32 +2170,37 @@ function EventDialog({
   );
 }
 
+// Cuántos objetivos caben en la leyenda sin que la tarjeta crezca con la lista del año.
+const GOALS_LEGEND_MAX = 6;
+
 function GoalsProgressCard({ goals }: { goals: Goal[] }) {
-  const percentOf = (goal: Goal) => (goal.targetValue > 0 ? Math.min(100, Math.round((goal.currentValue / goal.targetValue) * 100)) : 0);
-  const overall = goals.length > 0 ? Math.round(goals.reduce((sum, g) => sum + percentOf(g), 0) / goals.length) : 0;
+  const overall = goals.length > 0 ? Math.round(goals.reduce((sum, g) => sum + goalPercent(g), 0) / goals.length) : 0;
 
   return (
     <div className="rounded-3xl bg-solid-card p-8 text-solid-card-foreground">
       <h2 className="mb-6 text-xs uppercase tracking-widest opacity-60">Progreso de objetivos</h2>
 
       {goals.length === 0 ? (
-        <p className="text-sm opacity-80">No tienes objetivos activos.</p>
+        <p className="text-sm opacity-80">No tienes objetivos para este año.</p>
       ) : (
         <div className="flex items-center gap-4">
           <GoalsDonutChart goals={goals} overallPercent={overall} />
 
           {/* Qué color del donut es cada objetivo: punto + nombre, al lado del donut. */}
           <div className="flex min-w-0 flex-1 flex-col gap-2">
-            {goals.map((goal, i) => (
+            {goals.slice(0, GOALS_LEGEND_MAX).map((goal, i) => (
               <span key={goal.id} className="flex min-w-0 items-center gap-1.5 text-xs">
                 <span
                   className="size-2 shrink-0 rounded-full"
                   style={{ backgroundColor: GOALS_DONUT_PALETTE[i % GOALS_DONUT_PALETTE.length] }}
                   aria-hidden
                 />
-                <span className="truncate opacity-80">{goal.title}</span>
+                <span className={`truncate opacity-80 ${goal.completed ? "line-through" : ""}`}>{goal.title}</span>
               </span>
             ))}
+            {goals.length > GOALS_LEGEND_MAX && (
+              <span className="text-xs opacity-60">y {goals.length - GOALS_LEGEND_MAX} más</span>
+            )}
           </div>
         </div>
       )}

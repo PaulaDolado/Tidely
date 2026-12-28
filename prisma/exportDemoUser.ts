@@ -22,7 +22,7 @@
 import { PrismaClient } from "@prisma/client";
 import fs from "fs";
 import path from "path";
-import { DemoUserFixture } from "./demoUserFixture";
+import { DemoGoal, DemoUserFixture } from "./demoUserFixture";
 
 const prisma = new PrismaClient();
 const DEMO_EMAIL = "demo@lifeorganizer.dev";
@@ -133,6 +133,7 @@ async function main() {
       periodEnd: g.periodEnd.toISOString(),
       expired: g.expired,
       autoRenew: g.autoRenew,
+      subgoals: g.subgoals as unknown as DemoGoal["subgoals"],
     })),
     goalProgress: goalProgress.map((gp) => ({
       goalId: gp.goalId,

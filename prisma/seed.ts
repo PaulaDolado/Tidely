@@ -137,6 +137,7 @@ async function main() {
         periodEnd: toDate(g.periodEnd)!,
         expired: g.expired,
         autoRenew: g.autoRenew,
+        subgoals: g.subgoals ?? [],
       },
     });
     goalIdMap.set(g.id, created.id);

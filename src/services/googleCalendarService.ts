@@ -1,4 +1,7 @@
-import { google } from "googleapis";
+// Solo las dos APIs que se usan, no `from "googleapis"`: el paquete entero carga los tipos de cientos de
+// APIs y compilarlo agotaba la memoria de los tests en el CI.
+import { calendar as googleCalendar } from "googleapis/build/src/apis/calendar";
+import { auth as googleAuth, oauth2 as googleOauth2 } from "googleapis/build/src/apis/oauth2";
 import { prisma } from "../config/database";
 import { env } from "../config/environment";
 import { logger } from "../utils/logger";
@@ -32,7 +35,7 @@ function assertConfigured(): void {
 }
 
 function createOAuthClient() {
-  return new google.auth.OAuth2(env.google.clientId, env.google.clientSecret, env.google.redirectUri);
+  return new googleAuth.OAuth2(env.google.clientId, env.google.clientSecret, env.google.redirectUri);
 }
 
 /** URL de consentimiento de Google a la que redirigir el navegador completo (no un fetch). */
@@ -69,7 +72,7 @@ export async function handleOAuthCallback(code: string, state: string): Promise<
   }
   client.setCredentials(tokens);
 
-  const oauth2 = google.oauth2({ version: "v2", auth: client });
+  const oauth2 = googleOauth2({ version: "v2", auth: client });
   const { data: userInfo } = await oauth2.userinfo.get();
   if (!userInfo.email) {
     throw new ValidationError("Google no ha devuelto el email de la cuenta");
@@ -170,7 +173,7 @@ interface FetchedGoogleEvent {
 }
 
 async function fetchGoogleEvents(client: ReturnType<typeof createOAuthClient>, timezone: string): Promise<FetchedGoogleEvent[]> {
-  const calendar = google.calendar({ version: "v3", auth: client });
+  const calendar = googleCalendar({ version: "v3", auth: client });
   const timeMin = new Date(Date.now() - SYNC_PAST_DAYS * 24 * 60 * 60 * 1000).toISOString();
   const timeMax = new Date(Date.now() + SYNC_FUTURE_DAYS * 24 * 60 * 60 * 1000).toISOString();
 

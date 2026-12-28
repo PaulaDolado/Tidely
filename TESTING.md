@@ -28,7 +28,7 @@ npm test
 | `utils/` | `jwt` (firma/verificación, secretos distintos access/refresh), `password` (hash/compare), `dateHelpers` (rangos de día/semana **por timezone**), `recurrence` (expansión de eventos recurrentes, weekly/biweekly/monthly, drift de meses cortos), `timezone` (validación de zonas IANA), `errorHandler` (jerarquía de clases de error) |
 | `validators/` | Cada schema Joi: casos válidos e inválidos, defaults, mensajes de error |
 | `middlewares/` | `validate()` (saneo con `stripUnknown`, propagación de error), `authMiddleware` (token ausente/inválido/válido) |
-| `services/` | Lógica de negocio de cada módulo con Prisma mockeado — incluye `computeGoalRisk`, `expandRecurringEvent` vs `nextOccurrenceStartingIn`, dedup de `notificationService`, idempotencia de `goalExpiryService` |
+| `services/` | Lógica de negocio de cada módulo con Prisma mockeado — incluye `computeGoalRisk`, `expandRecurringEvent` vs `nextOccurrenceStartingIn`, dedup de `notificationService` |
 
 ## Web y app móvil (Vitest)
 

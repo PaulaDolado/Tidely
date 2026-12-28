@@ -1,3 +1,4 @@
+import { Prisma } from "@prisma/client";
 import { prisma } from "../config/database";
 import { endOfWeek, endOfMonth, endOfYear, differenceInCalendarDays } from "date-fns";
 import { buildPagination } from "../utils/pagination";
@@ -5,6 +6,12 @@ import { ForbiddenError, NotFoundError } from "../utils/errorHandler";
 import { recordTombstone } from "./tombstoneService";
 
 export type GoalPeriod = "weekly" | "monthly" | "annual";
+
+export interface Subgoal {
+  id: string;
+  title: string;
+  completed: boolean;
+}
 
 interface CreateGoalInput {
   title: string;
@@ -15,10 +22,11 @@ interface CreateGoalInput {
   periodStart?: string | Date;
   periodEnd?: string | Date;
   autoRenew?: boolean;
+  completed?: boolean;
+  subgoals?: Subgoal[];
 }
 
-/** Exportado: lo reutiliza `goalExpiryService` para calcular el periodo siguiente al renovar. */
-export function defaultPeriodEnd(period: GoalPeriod, start: Date): Date {
+function defaultPeriodEnd(period: GoalPeriod, start: Date): Date {
   if (period === "weekly") return endOfWeek(start, { weekStartsOn: 1 });
   if (period === "monthly") return endOfMonth(start);
   return endOfYear(start);
@@ -37,19 +45,41 @@ export async function createGoal(userId: number, input: CreateGoalInput) {
       targetValue: input.targetValue,
       bonusPoints: input.bonusPoints ?? 10,
       autoRenew: input.autoRenew ?? true,
+      completed: input.completed ?? false,
+      subgoals: (input.subgoals ?? []) as unknown as Prisma.InputJsonValue,
       periodStart,
       periodEnd,
     },
   });
 }
 
+/**
+ * Filtro "objetivos del año". Los anuales cuentan en el año en que terminan; el margen de un día
+ * es porque el fin de año se guardaba en la hora local de quien lo creó, así que en UTC puede caer
+ * ya en 1 de enero. Los semanales/mensuales antiguos cuentan en el año en que empiezan, y solo los
+ * que no estaban archivados: cada renovación dejaba una copia vencida del mismo objetivo.
+ */
+export function goalsOfYear(year: number): Prisma.GoalWhereInput {
+  return {
+    OR: [
+      { period: "annual", periodEnd: { gte: new Date(Date.UTC(year, 0, 2)), lt: new Date(Date.UTC(year + 1, 0, 2)) } },
+      {
+        period: { not: "annual" },
+        expired: false,
+        periodStart: { gte: new Date(Date.UTC(year, 0, 1)), lt: new Date(Date.UTC(year + 1, 0, 1)) },
+      },
+    ],
+  };
+}
+
 export async function listGoals(
   userId: number,
   status: "active" | "completed" | "expired" | "all" = "active",
   page = 1,
-  limit = 20
+  limit = 20,
+  year?: number
 ) {
-  const where: { userId: number; completed?: boolean; expired?: boolean } = { userId };
+  const where: Prisma.GoalWhereInput = { userId, ...(year !== undefined ? goalsOfYear(year) : {}) };
   // "active": ni completada ni expirada (una meta expirada no cumplida deja de contar como "activa").
   if (status === "active") {
     where.completed = false;
@@ -61,7 +91,8 @@ export async function listGoals(
   const [goals, total] = await Promise.all([
     prisma.goal.findMany({
       where,
-      orderBy: { periodEnd: "asc" },
+      // Dentro de un año, en el orden en que se apuntaron.
+      orderBy: year !== undefined ? [{ createdAt: "asc" }, { id: "asc" }] : { periodEnd: "asc" },
       skip: (page - 1) * limit,
       take: limit,
     }),
@@ -104,6 +135,8 @@ export async function updateGoal(
       ...(input.periodStart !== undefined ? { periodStart: new Date(input.periodStart) } : {}),
       ...(input.periodEnd !== undefined ? { periodEnd: new Date(input.periodEnd) } : {}),
       ...(input.autoRenew !== undefined ? { autoRenew: input.autoRenew } : {}),
+      ...(input.completed !== undefined ? { completed: input.completed } : {}),
+      ...(input.subgoals !== undefined ? { subgoals: input.subgoals as unknown as Prisma.InputJsonValue } : {}),
     },
   });
 }
@@ -232,11 +265,8 @@ export interface GoalRiskInfo {
 }
 
 /**
- * Lógica pura de "¿esta meta está en riesgo de no cumplirse?", extraída para poder
- * reutilizarla tanto en `GET /goals/:id/analytics` (bajo demanda) como en el scheduler
- * de notificaciones (`notificationService.createGoalRiskAlerts`, corre periódicamente
- * sin que nadie tenga que pedirlo). Sin dependencias de Prisma: solo necesita los campos
- * del Goal, nada de progressEntries.
+ * Lógica pura de "¿esta meta está en riesgo de no cumplirse?", para `GET /goals/:id/analytics`.
+ * Sin dependencias de Prisma: solo necesita los campos del Goal, nada de progressEntries.
  */
 export function computeGoalRisk(goal: GoalRiskInput, now: Date = new Date()): GoalRiskInfo {
   const daysTotal = Math.max(1, differenceInCalendarDays(goal.periodEnd, goal.periodStart));

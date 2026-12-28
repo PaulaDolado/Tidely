@@ -173,15 +173,15 @@ existiendo para el uso conectado desde escritorio.
 
 | Método | Ruta | Auth | Descripción |
 |---|---|---|---|
-| GET | `/goals` | JWT | `?status=active\|completed\|expired\|all` (default `active` = ni completada ni expirada), `?page=`, `?limit=` |
+| GET | `/goals` | JWT | `?status=active\|completed\|expired\|all` (default `active` = ni completada ni expirada), `?year=` (solo los de ese año, en orden de creación), `?page=`, `?limit=` |
 | GET | `/goals/:id` | JWT | Detalle + histórico de `GoalProgress` |
-| POST | `/goals` | JWT | Crea meta. `periodEnd` se calcula solo si no se indica. `autoRenew` (default `true`): al vencer, crea sola la del siguiente periodo |
-| PUT | `/goals/:id` | JWT | Edita (no se puede cambiar `period`) |
+| POST | `/goals` | JWT | Crea meta. `periodEnd` se calcula solo si no se indica. Admite `completed` y `subgoals` |
+| PUT | `/goals/:id` | JWT | Edita (no se puede cambiar `period`). `completed` la marca/desmarca como hecha; `subgoals` (`[{ id, title, completed }]`, máx. 100) sustituye la lista entera |
 | DELETE | `/goals/:id` | JWT | Elimina |
 | POST | `/goals/:id/progress` | JWT | Registra progreso (`value` entero, puede ser negativo para correcciones). Devuelve `justCompleted`+`bonusPointsAwarded` |
 | GET | `/goals/:id/analytics` | JWT | `percentComplete`, `streakDays`, `daysRemaining`, `requiredPacePerDay`, `atRisk` |
 
-Una meta que pasa su `periodEnd` sin completarse queda `expired=true` automáticamente (scheduler cada hora) y deja de contar como `active`; si `autoRenew`, se crea la del siguiente periodo con progreso en cero.
+La web y el móvil las usan como lista de objetivos del año (`period=annual`). No generan notificaciones, no vencen ni se renuevan solas: `expired` y `autoRenew` son campos heredados que ya nada cambia.
 
 ## Finanzas (Finance)
 
@@ -246,7 +246,7 @@ Una meta que pasa su `periodEnd` sin completarse queda `expired=true` automátic
 | PUT | `/notifications/read-all` | JWT | Marca todas como leídas |
 | DELETE | `/notifications/:id` | JWT | Elimina |
 
-Las crean solo los schedulers (`event_reminder`, `goal_at_risk`, `task_due`, `budget_exceeded`) y las invitaciones a eventos (`event_invitation`), nunca el usuario directamente — no hay `POST /notifications`.
+Las crean solo los schedulers (`event_reminder`, `task_due`, `budget_exceeded`) y las invitaciones a eventos (`event_invitation`), nunca el usuario directamente — no hay `POST /notifications`.
 
 ## Otras rutas
 

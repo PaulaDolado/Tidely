@@ -5,12 +5,13 @@ import * as goalsService from "../services/goalsService";
 export async function listGoals(req: AuthRequest, res: Response, next: NextFunction): Promise<void> {
   try {
     const userId = req.userId as number;
-    const { status, page, limit } = req.query as unknown as {
+    const { status, page, limit, year } = req.query as unknown as {
       status?: "active" | "completed" | "expired" | "all";
       page: number;
       limit: number;
+      year?: number;
     };
-    const result = await goalsService.listGoals(userId, status ?? "active", page, limit);
+    const result = await goalsService.listGoals(userId, status ?? "active", page, limit, year);
     res.json(result);
   } catch (error) {
     next(error);

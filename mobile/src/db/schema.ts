@@ -163,6 +163,7 @@ export async function initSchema(db: SQLiteDatabase): Promise<void> {
       periodEnd TEXT NOT NULL,
       expired INTEGER NOT NULL DEFAULT 0,
       autoRenew INTEGER NOT NULL DEFAULT 1,
+      subgoals TEXT NOT NULL DEFAULT '[]',
       updatedAt TEXT NOT NULL,
       synced INTEGER NOT NULL DEFAULT 0,
       pendingOp TEXT
@@ -356,6 +357,16 @@ export async function initSchema(db: SQLiteDatabase): Promise<void> {
   // dashboard/src/pages/CustomPagePage.tsx).
   try {
     await db.execAsync(`ALTER TABLE custom_pages ADD COLUMN icon TEXT;`);
+  } catch {
+    // Ya existía — nada que hacer.
+  }
+
+  // Mismo criterio que arriba: `subgoals` en `goals`. Además se olvida el cursor del sync: los
+  // subobjetivos creados en la web antes de actualizar la app ya se habían "bajado" sin esta
+  // columna, y solo un pull completo los vuelve a traer.
+  try {
+    await db.execAsync(`ALTER TABLE goals ADD COLUMN subgoals TEXT NOT NULL DEFAULT '[]';`);
+    await db.execAsync(`DELETE FROM sync_meta WHERE key = 'cursor';`);
   } catch {
     // Ya existía — nada que hacer.
   }

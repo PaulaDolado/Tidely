@@ -1,267 +1,299 @@
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import { PageHeader } from "../components/AppShell";
-import { api } from "../api/client";
+import { api, ApiError } from "../api/client";
 import { useFetch } from "../hooks/useFetch";
 import { Loading, ErrorMessage, EmptyState } from "../components/Feedback";
-import { Goal, GoalStatus, Pagination } from "../types";
+import { Goal } from "../types";
+import { addSubgoal, newYearGoal, removeSubgoal, toggleSubgoal } from "../utils/goals";
 
-const STATUS_TABS: { value: GoalStatus; label: string }[] = [
-  { value: "active", label: "Activos" },
-  { value: "completed", label: "Completados" },
-  { value: "expired", label: "Vencidos" },
-  { value: "all", label: "Todos" },
-];
+type GoalChanges = Partial<Pick<Goal, "completed" | "subgoals">>;
 
-// Mismas 3 opciones que el backend acepta (ver goalsValidators.PERIODS) — "annual" se apoya en
-// `defaultPeriodEnd` calculando fin de año (goalsService.ts), igual que "weekly"/"monthly" ya
-// calculaban fin de semana/mes.
-const GOAL_PERIOD_LABELS: Record<Goal["period"], string> = {
-  weekly: "Semanal",
-  monthly: "Mensual",
-  annual: "Anual",
-};
-
-function percentOf(goal: Goal): number {
-  return goal.targetValue > 0 ? Math.min(100, Math.round((goal.currentValue / goal.targetValue) * 100)) : 0;
-}
-
-// Diferencia en días de calendario (no horas transcurridas) entre dos fechas — igual que
-// `differenceInCalendarDays` de date-fns, que es lo que usa el backend en computeGoalRisk.
-// Importa porque si se calculara en milisegundos, una meta creada hace 5 minutos ya tendría
-// "días transcurridos" > 0 y aparecería en amarillo aunque el usuario no haya tenido ni
-// tiempo de registrar progreso todavía.
-function calendarDaysBetween(from: Date, to: Date): number {
-  const a = Date.UTC(from.getFullYear(), from.getMonth(), from.getDate());
-  const b = Date.UTC(to.getFullYear(), to.getMonth(), to.getDate());
-  return Math.round((b - a) / 86_400_000);
-}
-
-// Verde si la meta va al ritmo necesario para completarse a tiempo, amarillo si va por detrás.
-// Mismo margen (80% del ritmo esperado) que usa el backend para las alertas de "meta en riesgo"
-// (ver computeGoalRisk en src/services/goalsService.ts), para que el color coincida con esas
-// notificaciones en vez de ser un umbral de porcentaje inventado aparte.
-function paceStatus(goal: Goal): "green" | "yellow" {
-  if (goal.completed) return "green";
-  const start = new Date(goal.periodStart);
-  const end = new Date(goal.periodEnd);
-  const now = new Date();
-  const daysTotal = Math.max(1, calendarDaysBetween(start, end));
-  const daysElapsed = Math.min(daysTotal, Math.max(0, calendarDaysBetween(start, now)));
-  if (daysElapsed <= 0) return "green"; // mismo día de creación, aún no hay ritmo que evaluar
-  const expectedPercent = (daysElapsed / daysTotal) * 100;
-  const actualPercent = percentOf(goal);
-  return actualPercent >= expectedPercent * 0.8 ? "green" : "yellow";
-}
-
+/** Lista de objetivos del año: se marcan como hechos, y cada uno puede llevar subobjetivos marcables. */
 export function MetasPage() {
-  const [status, setStatus] = useState<GoalStatus>("active");
-  const [open, setOpen] = useState(false);
+  const [year, setYear] = useState(() => new Date().getFullYear());
+  const [goals, setGoals] = useState<Goal[]>([]);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   const { data, loading, error, reload } = useFetch(
-    () => api.get<{ goals: Goal[]; pagination: Pagination }>(`/goals?status=${status}`),
-    [status]
+    () => api.get<{ goals: Goal[] }>(`/goals?status=all&year=${year}&limit=100`),
+    [year]
   );
+  useEffect(() => setGoals(data?.goals ?? []), [data]);
 
-  // Panel de progreso: siempre sobre las metas activas, independientemente de la pestaña
-  // seleccionada abajo — así el resumen de arriba no desaparece si el usuario mira "Vencidas".
-  const { data: activeData, reload: reloadActive } = useFetch(
-    () => api.get<{ goals: Goal[] }>("/goals?status=active"),
-    []
-  );
-
-  const reloadAll = () => {
-    reload();
-    reloadActive();
+  // Los cambios se ven al momento y se guardan en orden, de uno en uno: cada guardado manda la lista
+  // entera de subobjetivos, así que dos marcas seguidas que llegaran cruzadas se pisarían.
+  const queue = useRef<Promise<void>>(Promise.resolve());
+  const save = (request: () => Promise<unknown>) => {
+    setSaveError(null);
+    queue.current = queue.current.then(async () => {
+      try {
+        await request();
+      } catch (err) {
+        setSaveError(err instanceof ApiError ? err.message : "Error de red");
+        await reload();
+      }
+    });
   };
+
+  const update = (goal: Goal, changes: GoalChanges) => {
+    setGoals((list) => list.map((g) => (g.id === goal.id ? { ...g, ...changes } : g)));
+    save(() => api.put(`/goals/${goal.id}`, changes));
+  };
+
+  const remove = (goal: Goal) => {
+    setGoals((list) => list.filter((g) => g.id !== goal.id));
+    save(() => api.delete(`/goals/${goal.id}`));
+  };
+
+  const create = async (title: string) => {
+    const goal = await api.post<Goal>("/goals", newYearGoal(title, year));
+    setGoals((list) => [...list, goal]);
+  };
+
+  const done = goals.filter((g) => g.completed).length;
 
   return (
     <>
       <PageHeader
         title="Objetivos"
-        subtitle="Objetivos semanales y mensuales, con racha y bonificación"
+        subtitle={`Lo que quieres conseguir en ${year}`}
         action={
-          <button onClick={() => setOpen((v) => !v)} className="btn-dark">
-            {open ? "Cerrar" : "+ Nuevo objetivo"}
-          </button>
+          <div className="flex items-center gap-1 rounded-full border border-border bg-card p-1">
+            <YearButton label="Año anterior" onClick={() => setYear((y) => y - 1)}>
+              ‹
+            </YearButton>
+            <span className="min-w-14 text-center text-sm font-medium" aria-live="polite">
+              {year}
+            </span>
+            <YearButton label="Año siguiente" onClick={() => setYear((y) => y + 1)}>
+              ›
+            </YearButton>
+          </div>
         }
       />
 
-      <ProgressOverviewPanel goals={activeData?.goals ?? []} />
-
-      {open && (
-        <NewGoalForm
-          onSubmit={async (input) => {
-            await api.post("/goals", input);
-            setOpen(false);
-            reloadAll();
-          }}
-        />
-      )}
-
-      <div className="mb-8 flex gap-2 overflow-x-auto">
-        {STATUS_TABS.map((tab) => (
-          <button
-            key={tab.value}
-            onClick={() => setStatus(tab.value)}
-            className={`whitespace-nowrap rounded-full px-4 py-2 text-sm transition-colors ${
-              status === tab.value ? "bg-primary text-primary-foreground" : "border border-border text-muted-foreground"
-            }`}
-          >
-            {tab.label}
-          </button>
-        ))}
-      </div>
-
-      {error && <ErrorMessage message={error} />}
-      {loading ? (
+      {saveError && <ErrorMessage message={saveError} />}
+      {error ? (
+        <ErrorMessage message={error} />
+      ) : loading ? (
         <Loading label="Cargando objetivos..." />
-      ) : (data?.goals.length ?? 0) === 0 ? (
-        <EmptyState message="No hay objetivos en esta categoría." />
       ) : (
-        <div className="grid gap-6 lg:grid-cols-2">
-          {data?.goals.map((goal) => <GoalCard key={goal.id} goal={goal} onChanged={reloadAll} />)}
-        </div>
+        <>
+          {goals.length > 0 && (
+            <section className="card-soft mb-6">
+              <p className="mb-3 flex items-baseline gap-2">
+                <span className="font-serif text-5xl">{done}</span>
+                <span className="text-sm text-muted-foreground">
+                  de {goals.length} {goals.length === 1 ? "objetivo hecho" : "objetivos hechos"}
+                </span>
+              </p>
+              <div className="h-2.5 overflow-hidden rounded-full bg-muted">
+                <div className="h-full bg-primary transition-all" style={{ width: `${(done / goals.length) * 100}%` }} />
+              </div>
+            </section>
+          )}
+
+          <AddForm key={year} placeholder={`Nuevo objetivo para ${year}`} onAdd={create} className="mb-6" />
+
+          {goals.length === 0 ? (
+            <EmptyState message={`Todavía no tienes objetivos para ${year}.`} />
+          ) : (
+            <ul className="grid gap-4">
+              {goals.map((goal) => (
+                <GoalItem key={goal.id} goal={goal} onChange={(changes) => update(goal, changes)} onRemove={() => remove(goal)} />
+              ))}
+            </ul>
+          )}
+        </>
       )}
     </>
   );
 }
 
-function ProgressOverviewPanel({ goals }: { goals: Goal[] }) {
+function YearButton({ label, onClick, children }: { label: string; onClick: () => void; children: string }) {
   return (
-    <section className="mb-8 rounded-3xl border border-border bg-card p-6 shadow-[var(--shadow-soft)]">
-      <h2 className="mb-4 text-xs font-medium uppercase tracking-widest text-muted-foreground">
-        Progreso de tus objetivos activos
-      </h2>
-
-      {goals.length === 0 ? (
-        <p className="text-sm text-muted-foreground">No tienes objetivos activos ahora mismo.</p>
-      ) : (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {goals.map((goal) => {
-            const percent = percentOf(goal);
-            const status = paceStatus(goal);
-            const barColor = status === "green" ? "bg-positive" : "bg-warning";
-            const textColor = status === "green" ? "text-positive" : "text-warning";
-
-            return (
-              <div key={goal.id} className="rounded-2xl border border-border bg-background p-4">
-                <div className="mb-2 flex items-center justify-between gap-2">
-                  <span className="truncate text-sm font-medium">{goal.title}</span>
-                  <span className={`shrink-0 font-serif text-lg ${textColor}`}>{percent}%</span>
-                </div>
-                <div className="h-2.5 overflow-hidden rounded-full bg-muted">
-                  <div className={`h-full transition-all ${barColor}`} style={{ width: `${percent}%` }} />
-                </div>
-                <p className={`mt-1.5 text-[11px] font-medium ${textColor}`}>
-                  {status === "green" ? "Al ritmo previsto" : "Por detrás del ritmo"}
-                </p>
-              </div>
-            );
-          })}
-        </div>
-      )}
-    </section>
-  );
-}
-
-function GoalCard({ goal, onChanged }: { goal: Goal; onChanged: () => void }) {
-  const [value, setValue] = useState("1");
-  const percent = goal.targetValue > 0 ? Math.min(100, Math.round((goal.currentValue / goal.targetValue) * 100)) : 0;
-
-  const registerProgress = async (e: FormEvent) => {
-    e.preventDefault();
-    const n = Number(value);
-    if (!n) return;
-    await api.post(`/goals/${goal.id}/progress`, { value: n });
-    onChanged();
-  };
-
-  const remove = async () => {
-    await api.delete(`/goals/${goal.id}`);
-    onChanged();
-  };
-
-  return (
-    <article className="card-soft flex flex-col gap-4">
-      <div className="flex items-start justify-between gap-4">
-        <h2 className="font-serif text-2xl">{goal.title}</h2>
-        <div className="flex flex-col items-end gap-1">
-          {goal.completed && <span className="rounded-full bg-primary/10 px-3 py-1 text-xs font-bold text-primary">✓ Completado</span>}
-          {goal.expired && !goal.completed && (
-            <span className="rounded-full bg-destructive/10 px-3 py-1 text-xs font-bold text-destructive">Vencido</span>
-          )}
-        </div>
-      </div>
-      {goal.description && <p className="text-sm text-muted-foreground">{goal.description}</p>}
-      <p className="text-sm text-muted-foreground">
-        {GOAL_PERIOD_LABELS[goal.period]} · {goal.currentValue}/{goal.targetValue} · 🏆 {goal.bonusPoints} pts
-        {goal.autoRenew && " · se renueva sola"}
-      </p>
-
-      <div className="h-3 overflow-hidden rounded-full bg-muted">
-        <div className="h-full bg-primary transition-all" style={{ width: `${percent}%` }} />
-      </div>
-
-      {!goal.completed && !goal.expired && (
-        <form onSubmit={registerProgress} className="flex items-center gap-2">
-          <input
-            type="number"
-            value={value}
-            onChange={(e) => setValue(e.target.value)}
-            className="field-input w-24"
-          />
-          <button type="submit" className="btn-primary px-4 py-2 text-xs">
-            Registrar progreso
-          </button>
-        </form>
-      )}
-
-      <button onClick={remove} className="cursor-pointer self-end text-xs text-muted-foreground hover:text-destructive">
-        Eliminar
-      </button>
-    </article>
-  );
-}
-
-interface NewGoalInput {
-  title: string;
-  period: Goal["period"];
-  targetValue: number;
-  autoRenew: boolean;
-}
-
-function NewGoalForm({ onSubmit }: { onSubmit: (input: NewGoalInput) => Promise<void> }) {
-  const [title, setTitle] = useState("");
-  const [period, setPeriod] = useState<Goal["period"]>("weekly");
-  const [targetValue, setTargetValue] = useState("5");
-  const [autoRenew, setAutoRenew] = useState(true);
-
-  return (
-    <form
-      onSubmit={async (e) => {
-        e.preventDefault();
-        if (!title.trim()) return;
-        await onSubmit({ title: title.trim(), period, targetValue: Number(targetValue) || 1, autoRenew });
-        setTitle("");
-      }}
-      className="mb-10 grid gap-4 card-soft md:grid-cols-[2fr_1fr_1fr_auto]"
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={label}
+      className="flex size-8 cursor-pointer items-center justify-center rounded-full text-lg leading-none text-muted-foreground hover:bg-muted"
     >
-      <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Ej. Ejercicio 5 días" className="field-input" />
-      <select value={period} onChange={(e) => setPeriod(e.target.value as Goal["period"])} className="field-input">
-        {(Object.keys(GOAL_PERIOD_LABELS) as Goal["period"][]).map((p) => (
-          <option key={p} value={p}>
-            {GOAL_PERIOD_LABELS[p]}
-          </option>
-        ))}
-      </select>
-      <input type="number" min="1" value={targetValue} onChange={(e) => setTargetValue(e.target.value)} className="field-input" />
-      <label className="flex items-center gap-2 whitespace-nowrap text-sm text-muted-foreground">
-        <input type="checkbox" checked={autoRenew} onChange={(e) => setAutoRenew(e.target.checked)} />
-        Renovar sola
+      {children}
+    </button>
+  );
+}
+
+function GoalItem({ goal, onChange, onRemove }: { goal: Goal; onChange: (changes: GoalChanges) => void; onRemove: () => void }) {
+  const [adding, setAdding] = useState(false);
+  const subDone = goal.subgoals.filter((s) => s.completed).length;
+
+  return (
+    <li className="card-soft">
+      <CheckRow
+        title={goal.title}
+        checked={goal.completed}
+        onToggle={() => onChange({ completed: !goal.completed })}
+        onRemove={onRemove}
+        large
+      >
+        {goal.subgoals.length > 0 && (
+          <span className="shrink-0 rounded-full bg-muted px-2.5 py-0.5 text-xs text-muted-foreground">
+            {subDone}/{goal.subgoals.length}
+          </span>
+        )}
+      </CheckRow>
+      {goal.description && <p className="ml-9 mt-1 text-sm text-muted-foreground">{goal.description}</p>}
+
+      <div className="ml-9 mt-2">
+        {goal.subgoals.length > 0 && (
+          <ul className="mb-2 grid gap-1 border-l border-border pl-4">
+            {goal.subgoals.map((sub) => (
+              <li key={sub.id}>
+                <CheckRow
+                  title={sub.title}
+                  checked={sub.completed}
+                  onToggle={() => onChange(toggleSubgoal(goal, sub.id))}
+                  onRemove={() => onChange(removeSubgoal(goal, sub.id))}
+                />
+              </li>
+            ))}
+          </ul>
+        )}
+        {adding ? (
+          <AddForm
+            placeholder="Nuevo subobjetivo"
+            onAdd={async (title) => onChange(addSubgoal(goal, title))}
+            onClose={() => setAdding(false)}
+          />
+        ) : (
+          <button
+            type="button"
+            onClick={() => setAdding(true)}
+            className="cursor-pointer text-xs text-muted-foreground hover:text-foreground"
+          >
+            + Añadir subobjetivo
+          </button>
+        )}
+      </div>
+    </li>
+  );
+}
+
+function CheckRow({
+  title,
+  checked,
+  onToggle,
+  onRemove,
+  large = false,
+  children,
+}: {
+  title: string;
+  checked: boolean;
+  onToggle: () => void;
+  onRemove: () => void;
+  large?: boolean;
+  children?: React.ReactNode;
+}) {
+  return (
+    <div className="flex items-center gap-3">
+      <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-3">
+        {/* Casilla propia y no la nativa: esa sale blanca en los temas oscuros. */}
+        <span className={`relative shrink-0 ${large ? "size-6" : "size-4"}`}>
+          <input
+            type="checkbox"
+            checked={checked}
+            onChange={onToggle}
+            className="peer size-full cursor-pointer appearance-none rounded-md border-2 border-muted-foreground checked:border-primary checked:bg-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          />
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="3.5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden
+            className="pointer-events-none absolute inset-0 hidden size-full p-[15%] text-primary-foreground peer-checked:block"
+          >
+            <path d="M5 13l4 4L19 7" />
+          </svg>
+        </span>
+        <span
+          className={`min-w-0 break-words ${large ? "font-serif text-2xl" : "text-sm"} ${
+            checked ? "text-muted-foreground line-through" : ""
+          }`}
+        >
+          {title}
+        </span>
       </label>
-      <button type="submit" className="btn-primary md:col-span-4 md:justify-self-start">
-        Crear objetivo
+      {children}
+      <button
+        type="button"
+        onClick={onRemove}
+        aria-label={`Eliminar ${title}`}
+        className="flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted-foreground hover:text-destructive"
+      >
+        ×
       </button>
+    </div>
+  );
+}
+
+/** Campo de una línea que se queda abierto tras añadir, para apuntar varios seguidos. */
+function AddForm({
+  placeholder,
+  onAdd,
+  onClose,
+  className = "",
+}: {
+  placeholder: string;
+  onAdd: (title: string) => Promise<void>;
+  onClose?: () => void;
+  className?: string;
+}) {
+  const [title, setTitle] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    const trimmed = title.trim();
+    if (!trimmed || saving) return;
+    setSaving(true);
+    setError(null);
+    try {
+      await onAdd(trimmed);
+      setTitle("");
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Error de red");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <form onSubmit={submit} className={className}>
+      <div className="flex flex-wrap items-center gap-2">
+        <input
+          autoFocus={!!onClose}
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          onKeyDown={(e) => e.key === "Escape" && onClose?.()}
+          maxLength={200}
+          placeholder={placeholder}
+          aria-label={placeholder}
+          className="field-input min-w-0 flex-1"
+        />
+        <button type="submit" disabled={saving || !title.trim()} className="btn-primary disabled:opacity-50">
+          Añadir
+        </button>
+        {onClose && (
+          <button type="button" onClick={onClose} className="cursor-pointer px-2 text-xs text-muted-foreground hover:text-foreground">
+            Cerrar
+          </button>
+        )}
+      </div>
+      {error && <p className="mt-2 text-sm text-destructive">{error}</p>}
     </form>
   );
 }

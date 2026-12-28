@@ -38,7 +38,7 @@ export const SECTION_LABELS: Record<EnabledSection, string> = {
 export const SECTION_DESCRIPTIONS: Record<EnabledSection, string> = {
   planificador: "Tableros de tareas kanban, con propiedades personalizadas.",
   horario: "Horario semanal por franjas y calendario anual.",
-  objetivos: "Metas semanales, mensuales o anuales con progreso.",
+  objetivos: "Lista de objetivos del año, con subobjetivos, para ir marcando.",
   galeria: "Fotos y notas en collage, como una pared de marcos.",
   finanzas: "Ingresos, gastos y balance del mes.",
   metasAhorro: "Ahorro e inversión como casillas de progreso.",
@@ -333,6 +333,12 @@ export interface ServerSavingsGoal {
   updatedAt: string;
 }
 
+export interface Subgoal {
+  id: string;
+  title: string;
+  completed: boolean;
+}
+
 export interface ServerGoal {
   id: number;
   title: string;
@@ -346,6 +352,7 @@ export interface ServerGoal {
   periodEnd: string;
   expired: boolean;
   autoRenew: boolean;
+  subgoals: Subgoal[];
   updatedAt: string;
 }
 
@@ -666,6 +673,7 @@ export interface LocalGoal {
   periodEnd: string;
   expired: 0 | 1;
   autoRenew: 0 | 1;
+  subgoals: string; // JSON de Subgoal[]
   updatedAt: string;
   synced: 0 | 1;
   pendingOp: "update" | "delete" | null;

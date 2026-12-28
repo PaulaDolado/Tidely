@@ -8,7 +8,7 @@ import { loadStoredAuth } from "../auth/storage";
 // Notificaciones en la bandeja del propio teléfono, no solo en la campana de la app. Dos fuentes:
 // - Recordatorios de eventos: se programan en el móvil a partir de la agenda local (SQLite), así que
 //   saltan a su hora aunque la app esté cerrada y sin conexión.
-// - El resto de avisos del servidor (tareas que vencen, metas en riesgo, presupuesto, invitaciones):
+// - El resto de avisos del servidor (tareas que vencen, presupuesto, invitaciones):
 //   se consultan al servidor y se muestran al momento — con la app abierta cada minuto (ver
 //   useUnreadNotifications) y cerrada desde la tarea en segundo plano (ver backgroundTask.ts).
 // Los "event_reminder" que también crea el servidor no se muestran aquí: ya los cubre el móvil.
@@ -40,7 +40,7 @@ export async function ensureChannels(): Promise<void> {
   });
   await Notifications.setNotificationChannelAsync(CHANNEL_ALERTS, {
     name: "Avisos",
-    description: "Tareas que vencen, metas en riesgo, presupuesto e invitaciones",
+    description: "Tareas que vencen, presupuesto e invitaciones",
     importance: Notifications.AndroidImportance.HIGH,
   });
 }

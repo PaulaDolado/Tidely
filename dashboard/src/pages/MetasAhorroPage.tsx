@@ -18,8 +18,8 @@ const TABS: { value: FilterTab; label: string }[] = [
   ...SAVINGS_GOAL_TYPES.map((t) => ({ value: t, label: SAVINGS_GOAL_TYPE_LABELS[t] })),
 ];
 
-// Diferencia en días de calendario entre dos fechas — igual criterio que en MetasPage
-// (computeGoalRisk del backend), para que "al ritmo" signifique lo mismo en toda la app.
+// Diferencia en días de calendario entre dos fechas — igual criterio que el analytics de objetivos
+// (computeGoalRisk del backend).
 function calendarDaysBetween(from: Date, to: Date): number {
   const a = Date.UTC(from.getFullYear(), from.getMonth(), from.getDate());
   const b = Date.UTC(to.getFullYear(), to.getMonth(), to.getDate());
