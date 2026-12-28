@@ -199,12 +199,11 @@ export function MetasAhorroScreen({
             <Text style={styles.surplusTitle}>Sobrante disponible</Text>
             <Text style={styles.surplusAmount}>{formatMoney(surplus.availableSurplus)}</Text>
             <Text style={styles.surplusText}>
-              Ingresos de meses anteriores que quedaron libres tras sus propios gastos y que todavía no has asignado a ninguna meta — asígnalos
-              tocando las casillas de la meta que quieras reforzar.
+              Lo que quedó libre de meses anteriores. Asígnalo tocando las casillas de una meta.
             </Text>
             {surplus.committedToGoals > 0 && (
               <Text style={styles.surplusHint}>
-                (de un total acumulado de {formatMoney(surplus.totalBalance)}; {formatMoney(surplus.committedToGoals)} ya están en tus metas)
+                Total acumulado: {formatMoney(surplus.totalBalance)}; {formatMoney(surplus.committedToGoals)} ya en tus metas.
               </Text>
             )}
           </View>
@@ -269,9 +268,9 @@ export function MetasAhorroScreen({
 function ProgressOverview({ goals }: { goals: SavingsGoal[] }) {
   return (
     <View style={styles.overviewCard}>
-      <Text style={styles.overviewTitle}>Progreso de tus metas de ahorro</Text>
+      <Text style={styles.overviewTitle}>Progreso de tus metas de ahorro e inversión</Text>
       {goals.length === 0 ? (
-        <Text style={styles.emptyText}>No tienes metas de ahorro todavía.</Text>
+        <Text style={styles.emptyText}>Todavía no tienes metas de ahorro ni de inversión.</Text>
       ) : (
         <View style={{ gap: 10 }}>
           {goals.map((goal) => {
@@ -282,14 +281,15 @@ function ProgressOverview({ goals }: { goals: SavingsGoal[] }) {
               <View key={goal.id} style={styles.overviewRow}>
                 <View style={styles.overviewRowHeader}>
                   <Text style={styles.overviewRowTitle} numberOfLines={1}>
-                    {goal.name}
+                    {TYPE_LABELS[goal.type]} · {goal.name}
                   </Text>
+                  {/* Solo se avisa si va por detrás, igual que en la web: el verde ya indica que va al ritmo. */}
+                  {status === "yellow" && <Text style={[styles.overviewStatus, { color }]}>Por detrás</Text>}
                   <Text style={[styles.overviewPercent, { color }]}>{percent}%</Text>
                 </View>
                 <View style={styles.progressTrack}>
                   <View style={[styles.progressFill, { width: `${percent}%`, backgroundColor: color }]} />
                 </View>
-                <Text style={[styles.overviewStatus, { color }]}>{status === "green" ? "Al ritmo previsto" : "Por detrás del ritmo"}</Text>
               </View>
             );
           })}
@@ -486,7 +486,7 @@ const styles = themedStyles(() => ({
   // no llevaba borde y usaba radius.input (rounded-xl, más cerrado que el rounded-2xl real).
   overviewRow: { backgroundColor: colors.background, borderRadius: 16, borderWidth: 1, borderColor: colors.border, padding: 16, gap: 6 },
   overviewRowHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 },
-  overviewRowTitle: { fontFamily: fonts.sansMedium, fontSize: 13, color: colors.foreground, flexShrink: 1 },
+  overviewRowTitle: { fontFamily: fonts.sansMedium, fontSize: 13, color: colors.foreground, flex: 1 },
   overviewPercent: { fontFamily: fonts.serif, fontSize: 18 },
   overviewStatus: { fontFamily: fonts.sansMedium, fontSize: 11 },
   progressTrack: { height: 10, borderRadius: radius.full, backgroundColor: colors.muted, overflow: "hidden" },
