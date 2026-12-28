@@ -8,6 +8,18 @@ import { addSubgoal, newYearGoal, removeSubgoal, toggleSubgoal } from "../utils/
 
 type GoalChanges = Partial<Pick<Goal, "completed" | "subgoals">>;
 
+/** Columnas de la lista según el ancho de la ventana: 3 en escritorio, 2 en tableta y 1 en móvil. */
+function useColumnCount(): number {
+  const read = () => (window.matchMedia("(min-width: 1024px)").matches ? 3 : window.matchMedia("(min-width: 640px)").matches ? 2 : 1);
+  const [count, setCount] = useState(read);
+  useEffect(() => {
+    const onResize = () => setCount(read());
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
+  return count;
+}
+
 /** Lista de objetivos del año: se marcan como hechos, y cada uno puede llevar subobjetivos marcables. */
 export function MetasPage() {
   const [year, setYear] = useState(() => new Date().getFullYear());
@@ -50,6 +62,7 @@ export function MetasPage() {
     setGoals((list) => [...list, goal]);
   };
 
+  const columnCount = useColumnCount();
   const done = goals.filter((g) => g.completed).length;
 
   return (
@@ -79,30 +92,37 @@ export function MetasPage() {
         <Loading label="Cargando objetivos..." />
       ) : (
         <>
-          {goals.length > 0 && (
-            <section className="card-soft mb-6">
-              <p className="mb-3 flex items-baseline gap-2">
-                <span className="font-serif text-5xl">{done}</span>
-                <span className="text-sm text-muted-foreground">
-                  de {goals.length} {goals.length === 1 ? "objetivo hecho" : "objetivos hechos"}
+          <div className="mb-4 flex flex-wrap items-center gap-x-6 gap-y-3">
+            {goals.length > 0 && (
+              <div className="flex min-w-60 flex-1 items-center gap-3">
+                <span className="font-serif text-3xl">{done}</span>
+                <span className="shrink-0 text-sm text-muted-foreground">
+                  de {goals.length} {goals.length === 1 ? "hecho" : "hechos"}
                 </span>
-              </p>
-              <div className="h-2.5 overflow-hidden rounded-full bg-muted">
-                <div className="h-full bg-primary transition-all" style={{ width: `${(done / goals.length) * 100}%` }} />
+                <div className="h-2 flex-1 overflow-hidden rounded-full bg-muted">
+                  <div className="h-full bg-primary transition-all" style={{ width: `${(done / goals.length) * 100}%` }} />
+                </div>
               </div>
-            </section>
-          )}
-
-          <AddForm key={year} placeholder={`Nuevo objetivo para ${year}`} onAdd={create} className="mb-6" />
+            )}
+            <AddForm key={year} placeholder={`Nuevo objetivo para ${year}`} onAdd={create} className="min-w-60 flex-1" />
+          </div>
 
           {goals.length === 0 ? (
             <EmptyState message={`Todavía no tienes objetivos para ${year}.`} />
           ) : (
-            <ul className="grid gap-4">
-              {goals.map((goal) => (
-                <GoalItem key={goal.id} goal={goal} onChange={(changes) => update(goal, changes)} onRemove={() => remove(goal)} />
+            // Columnas independientes y no una rejilla: así una tarjeta con muchos subobjetivos no deja
+            // hueco debajo de sus vecinas. Se reparten por turnos para leerse de izquierda a derecha.
+            <div className="flex items-start gap-3">
+              {Array.from({ length: columnCount }, (_, column) => (
+                <ul key={column} className="grid min-w-0 flex-1 gap-3">
+                  {goals
+                    .filter((_, i) => i % columnCount === column)
+                    .map((goal) => (
+                      <GoalItem key={goal.id} goal={goal} onChange={(changes) => update(goal, changes)} onRemove={() => remove(goal)} />
+                    ))}
+                </ul>
               ))}
-            </ul>
+            </div>
           )}
         </>
       )}
@@ -128,7 +148,7 @@ function GoalItem({ goal, onChange, onRemove }: { goal: Goal; onChange: (changes
   const subDone = goal.subgoals.filter((s) => s.completed).length;
 
   return (
-    <li className="card-soft">
+    <li className="rounded-2xl border border-border bg-card px-3 py-2 shadow-[var(--shadow-soft)]">
       <CheckRow
         title={goal.title}
         checked={goal.completed}
@@ -137,44 +157,45 @@ function GoalItem({ goal, onChange, onRemove }: { goal: Goal; onChange: (changes
         large
       >
         {goal.subgoals.length > 0 && (
-          <span className="shrink-0 rounded-full bg-muted px-2.5 py-0.5 text-xs text-muted-foreground">
+          <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">
             {subDone}/{goal.subgoals.length}
           </span>
         )}
+        <button
+          type="button"
+          onClick={() => setAdding((v) => !v)}
+          aria-label={`Añadir subobjetivo a ${goal.title}`}
+          aria-expanded={adding}
+          title="Añadir subobjetivo"
+          className="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
+        >
+          +
+        </button>
       </CheckRow>
-      {goal.description && <p className="ml-9 mt-1 text-sm text-muted-foreground">{goal.description}</p>}
+      {goal.description && <p className="ml-7 text-xs text-muted-foreground">{goal.description}</p>}
 
-      <div className="ml-9 mt-2">
-        {goal.subgoals.length > 0 && (
-          <ul className="mb-2 grid gap-1 border-l border-border pl-4">
-            {goal.subgoals.map((sub) => (
-              <li key={sub.id}>
-                <CheckRow
-                  title={sub.title}
-                  checked={sub.completed}
-                  onToggle={() => onChange(toggleSubgoal(goal, sub.id))}
-                  onRemove={() => onChange(removeSubgoal(goal, sub.id))}
-                />
-              </li>
-            ))}
-          </ul>
-        )}
-        {adding ? (
-          <AddForm
-            placeholder="Nuevo subobjetivo"
-            onAdd={async (title) => onChange(addSubgoal(goal, title))}
-            onClose={() => setAdding(false)}
-          />
-        ) : (
-          <button
-            type="button"
-            onClick={() => setAdding(true)}
-            className="cursor-pointer text-xs text-muted-foreground hover:text-foreground"
-          >
-            + Añadir subobjetivo
-          </button>
-        )}
-      </div>
+      {goal.subgoals.length > 0 && (
+        <ul className="ml-2.5 mt-1 border-l border-border pl-4">
+          {goal.subgoals.map((sub) => (
+            <li key={sub.id}>
+              <CheckRow
+                title={sub.title}
+                checked={sub.completed}
+                onToggle={() => onChange(toggleSubgoal(goal, sub.id))}
+                onRemove={() => onChange(removeSubgoal(goal, sub.id))}
+              />
+            </li>
+          ))}
+        </ul>
+      )}
+      {adding && (
+        <AddForm
+          placeholder="Nuevo subobjetivo"
+          onAdd={async (title) => onChange(addSubgoal(goal, title))}
+          onClose={() => setAdding(false)}
+          className="mb-1 mt-2"
+        />
+      )}
     </li>
   );
 }
@@ -195,10 +216,10 @@ function CheckRow({
   children?: React.ReactNode;
 }) {
   return (
-    <div className="flex items-center gap-3">
-      <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-3">
+    <div className="flex items-center gap-1">
+      <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2">
         {/* Casilla propia y no la nativa: esa sale blanca en los temas oscuros. */}
-        <span className={`relative shrink-0 ${large ? "size-6" : "size-4"}`}>
+        <span className={`relative shrink-0 ${large ? "size-5" : "size-4"}`}>
           <input
             type="checkbox"
             checked={checked}
@@ -219,7 +240,7 @@ function CheckRow({
           </svg>
         </span>
         <span
-          className={`min-w-0 break-words ${large ? "font-serif text-2xl" : "text-sm"} ${
+          className={`min-w-0 break-words ${large ? "font-serif text-lg leading-tight" : "text-sm leading-tight"} ${
             checked ? "text-muted-foreground line-through" : ""
           }`}
         >
@@ -231,7 +252,7 @@ function CheckRow({
         type="button"
         onClick={onRemove}
         aria-label={`Eliminar ${title}`}
-        className="flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted-foreground hover:text-destructive"
+        className="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted-foreground hover:text-destructive"
       >
         ×
       </button>
@@ -273,7 +294,7 @@ function AddForm({
 
   return (
     <form onSubmit={submit} className={className}>
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex items-center gap-2">
         <input
           autoFocus={!!onClose}
           value={title}
@@ -282,14 +303,20 @@ function AddForm({
           maxLength={200}
           placeholder={placeholder}
           aria-label={placeholder}
-          className="field-input min-w-0 flex-1"
+          className={`field-input min-w-0 flex-1 ${onClose ? "px-3 py-1.5" : ""}`}
         />
-        <button type="submit" disabled={saving || !title.trim()} className="btn-primary disabled:opacity-50">
-          Añadir
-        </button>
-        {onClose && (
-          <button type="button" onClick={onClose} className="cursor-pointer px-2 text-xs text-muted-foreground hover:text-foreground">
+        {/* Dentro de una tarjeta no hay sitio para el botón: se añade con Intro. */}
+        {onClose ? (
+          <button
+            type="button"
+            onClick={onClose}
+            className="shrink-0 cursor-pointer text-xs text-muted-foreground hover:text-foreground"
+          >
             Cerrar
+          </button>
+        ) : (
+          <button type="submit" disabled={saving || !title.trim()} className="btn-primary px-5 disabled:opacity-50">
+            Añadir
           </button>
         )}
       </div>
